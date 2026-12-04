@@ -1,10 +1,17 @@
-import Placeholder from '@/components/admin/Placeholder';
+import { requireAdminUser } from '@/lib/auth';
+import { listVehiclesAction } from './actions';
+import VehicleInventoryUI from '@/components/admin/vehicle/VehicleInventoryUI';
 
-export default function vehiclesPage() {
-  return (
-    <Placeholder 
-      title="Sales Vehicles" 
-      description="Manage dealer-owned inventory, vehicle details, images, and publication status." 
-    />
-  );
+// Opt out of static prerendering for this dynamic admin page
+export const instant = false;
+
+export default async function VehiclesPage() {
+  // Tier 2 Authorization
+  await requireAdminUser();
+
+  // Fetch initial data
+  const response = await listVehiclesAction();
+  const vehicles = response.success && response.data ? response.data : [];
+
+  return <VehicleInventoryUI initialVehicles={vehicles} />;
 }
