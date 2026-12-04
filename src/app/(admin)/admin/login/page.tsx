@@ -1,13 +1,14 @@
 import { login } from '../actions';
 
+// Opt out of static prerendering because we await searchParams
+export const instant = false;
+
 export default async function LoginPage({
     searchParams,
 }: {
     searchParams: Promise<{ error?: string }>;
 }) {
-
     const resolvedSearchParams = await searchParams;
-
 
     return (
         <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">

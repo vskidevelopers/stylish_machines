@@ -2,12 +2,15 @@ import { requireAdminUser } from '@/lib/auth';
 import Sidebar from '@/components/admin/Sidebar';
 import Header from '@/components/admin/Header';
 
+// Tell Next.js 16 NOT to statically prerender this layout at build time.
+// It must be rendered at request time because it relies on dynamic auth cookies.
+export const instant = false;
+
 export default async function ProtectedAdminLayout({
     children,
 }: {
     children: React.ReactNode;
 }) {
-    // Next.js 16 automatically makes this dynamic because requireAdminUser() uses cookies()
     const adminUser = await requireAdminUser();
 
     return (
