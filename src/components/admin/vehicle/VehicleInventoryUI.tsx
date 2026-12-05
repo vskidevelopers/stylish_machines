@@ -1,20 +1,24 @@
+/* eslint-disable react-hooks/set-state-in-effect */
+/* eslint-disable react-hooks/immutability */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Vehicle } from '@/types';
 import {
     createVehicleAction,
     updateVehicleAction,
-    deleteVehicleAction,
     changeVehicleStatusAction,
 } from '@/app/(admin)/admin/(protected)/vehicles/actions';
 import {
     uploadVehicleImageAction,
     deleteVehicleImageAction,
     setCoverImageAction,
+    getVehicleImagesAction,
 } from '@/app/(admin)/admin/(protected)/vehicles/images/actions';
 import { compressImage, validateImageFile } from '@/lib/image-compression';
+import { createClient } from '@/lib/supabase/client';
 
 interface VehicleInventoryUIProps {
     initialVehicles: Vehicle[];
@@ -29,6 +33,26 @@ export default function VehicleInventoryUI({ initialVehicles }: VehicleInventory
     const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
     const [activeVehicleId, setActiveVehicleId] = useState<string | null>(null);
     const [feedback, setFeedback] = useState<Feedback>(null);
+    const [vehicleImages, setVehicleImages] = useState<any[]>([]);
+    const [loadingImages, setLoadingImages] = useState(false);
+
+    // Fetch images when activeVehicleId changes
+    useEffect(() => {
+        if (activeVehicleId) {
+            loadImages(activeVehicleId);
+        } else {
+            setVehicleImages([]);
+        }
+    }, [activeVehicleId]);
+
+    const loadImages = async (vehicleId: string) => {
+        setLoadingImages(true);
+        const result = await getVehicleImagesAction(vehicleId);
+        if (result.success && result.data) {
+            setVehicleImages(result.data);
+        }
+        setLoadingImages(false);
+    };
 
     const handleFormSubmit = async (_prev: Feedback, formData: FormData): Promise<Feedback> => {
         const result = editingVehicle
@@ -51,18 +75,22 @@ export default function VehicleInventoryUI({ initialVehicles }: VehicleInventory
 
     const [formState, formAction, formPending] = useActionState(handleFormSubmit, null);
 
-    const handleDelete = async (formData: FormData): Promise<void> => {
-        if (!confirm('Are you sure you want to delete this vehicle?')) return;
-        const result = await deleteVehicleAction(formData);
+    // Replace handleDelete with this:
+    const handleArchive = async (formData: FormData): Promise<void> => {
+        if (!confirm('Are you sure you want to archive this vehicle? It will be removed from active listings but retained in the database.')) return;
+
+        // Reuse the existing status change action to ensure history and audit logs are preserved
+        formData.append('listing_status', 'archived');
+        const result = await changeVehicleStatusAction(formData);
+
         if (result.success) {
-            const id = formData.get('id') as string;
-            setVehicles(prev => prev.filter(v => v.id !== id));
-            setFeedback({ type: 'success', message: 'Vehicle deleted.' });
+            setFeedback({ type: 'success', message: 'Vehicle archived successfully.' });
             router.refresh();
         } else {
-            setFeedback({ type: 'error', message: result.error ?? 'Failed to delete.' });
+            setFeedback({ type: 'error', message: result.error ?? 'Failed to archive vehicle.' });
         }
     };
+
 
     const handleStatusChange = async (formData: FormData): Promise<void> => {
         const result = await changeVehicleStatusAction(formData);
@@ -92,12 +120,12 @@ export default function VehicleInventoryUI({ initialVehicles }: VehicleInventory
             const formData = new FormData();
             formData.append('file', compressedFile);
             formData.append('vehicleId', activeVehicleId);
-            formData.append('isCover', 'false');
+            formData.append('isCover', vehicleImages.length === 0 ? 'true' : 'false');
 
             const result = await uploadVehicleImageAction(formData);
             if (result.success) {
                 setFeedback({ type: 'success', message: 'Image uploaded successfully.' });
-                router.refresh();
+                await loadImages(activeVehicleId);
             } else {
                 setFeedback({ type: 'error', message: result.error ?? 'Upload failed.' });
             }
@@ -115,9 +143,23 @@ export default function VehicleInventoryUI({ initialVehicles }: VehicleInventory
         const result = await deleteVehicleImageAction(formData);
         if (result.success) {
             setFeedback({ type: 'success', message: 'Image deleted.' });
-            router.refresh();
+            await loadImages(activeVehicleId!);
         } else {
             setFeedback({ type: 'error', message: result.error ?? 'Failed to delete image.' });
+        }
+    };
+
+    const handleSetCover = async (imageId: string): Promise<void> => {
+        const formData = new FormData();
+        formData.append('imageId', imageId);
+        formData.append('vehicleId', activeVehicleId!);
+
+        const result = await setCoverImageAction(formData);
+        if (result.success) {
+            setFeedback({ type: 'success', message: 'Cover image updated.' });
+            await loadImages(activeVehicleId!);
+        } else {
+            setFeedback({ type: 'error', message: result.error ?? 'Failed to update cover.' });
         }
     };
 
@@ -220,9 +262,10 @@ export default function VehicleInventoryUI({ initialVehicles }: VehicleInventory
                                             {activeVehicleId === v.id ? 'Close Images' : 'Images'}
                                         </button>
                                         <button onClick={() => { setEditingVehicle(v); setShowForm(true); }} className="text-gray-600 hover:text-gray-900">Edit</button>
-                                        <form action={handleDelete} className="inline">
+
+                                        <form action={handleArchive} className="inline">
                                             <input type="hidden" name="id" value={v.id} />
-                                            <button type="submit" className="text-red-600 hover:text-red-900">Delete</button>
+                                            <button type="submit" className="text-amber-600 hover:text-amber-900">Archive</button>
                                         </form>
                                     </td>
                                 </tr>
@@ -234,12 +277,58 @@ export default function VehicleInventoryUI({ initialVehicles }: VehicleInventory
 
             {activeVehicleId && (
                 <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-                    <h3 className="mb-4 text-base font-semibold text-gray-900">Manage Images (Vehicle ID: {activeVehicleId})</h3>
+                    <h3 className="mb-4 text-base font-semibold text-gray-900">Manage Images</h3>
+
                     <div className="mb-6">
-                        <label className="block text-sm font-medium text-gray-700">Upload New Image</label>
-                        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageUpload} className="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Upload New Image</label>
+                        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageUpload} className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
                     </div>
-                    <p className="text-xs text-gray-500">Note: Image grid will display here once images are uploaded to the private-vehicles bucket.</p>
+
+                    {loadingImages ? (
+                        <div className="text-center py-8 text-gray-500">Loading images...</div>
+                    ) : vehicleImages.length === 0 ? (
+                        <div className="text-center py-8 text-gray-500">No images uploaded yet.</div>
+                    ) : (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                            {vehicleImages.map((img) => (
+                                <div key={img.id} className="relative group border border-gray-200 rounded-lg overflow-hidden">
+                                    <div className="aspect-square bg-gray-100">
+                                        <img
+                                            src={img.public_url || `/api/image?path=${encodeURIComponent(img.storage_path)}`}
+                                            alt={img.alt_text || 'Vehicle image'}
+                                            className="w-full h-full object-cover"
+                                            onError={(e) => {
+                                                e.currentTarget.src = '/placeholder-image.jpg';
+                                            }}
+                                        />
+                                    </div>
+                                    {img.is_cover && (
+                                        <div className="absolute top-2 left-2 bg-indigo-600 text-white text-xs px-2 py-1 rounded">
+                                            Cover
+                                        </div>
+                                    )}
+                                    <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-50 transition-all flex items-center justify-center opacity-0 group-hover:opacity-100">
+                                        <div className="flex gap-2">
+                                            {!img.is_cover && (
+                                                <button
+                                                    onClick={() => handleSetCover(img.id)}
+                                                    className="bg-white text-gray-900 px-3 py-1 rounded text-sm hover:bg-gray-100"
+                                                >
+                                                    Set Cover
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => handleDeleteImage(img.id)}
+                                                className="bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
+                                            >
+                                                Delete
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
         </div>

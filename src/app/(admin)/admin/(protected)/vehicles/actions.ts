@@ -20,6 +20,12 @@ import {
   validateRequiredString,
 } from "@/lib/validation";
 
+// Simple helper to generate URL-friendly slugs without external dependencies
+const generateSlug = (str: string) =>
+  str
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
 export async function listVehiclesAction(): Promise<
   ServerActionResponse<Vehicle[]>
 > {
@@ -32,7 +38,10 @@ export async function listVehiclesAction(): Promise<
       .select("*")
       .order("created_at", { ascending: false });
 
-    if (error) return errorResponse<Vehicle[]>("Failed to fetch vehicles");
+    if (error) {
+      console.error("Supabase Error:", error);
+      return errorResponse<Vehicle[]>("Failed to fetch vehicles");
+    }
     return successResponse(data || []);
   } catch {
     return errorResponse<Vehicle[]>("Unauthorized");
@@ -108,9 +117,10 @@ export async function createVehicleAction(
       mileage_unit,
       currency: "KES",
       price_negotiable: false,
-      listing_source: "dealer",
+      listing_source: "dealer_owned",
       is_featured: false,
       created_by: actor.id,
+      slug: generateSlug(`${listing_code}-${title}-${model}`),
     })
     .select()
     .single();
@@ -201,6 +211,23 @@ export async function changeVehicleStatusAction(
   if (!id) return errorResponse("Vehicle ID is required");
 
   const supabase = createAdminClient();
+
+  // 1. Get current vehicle state and its images
+  const { data: currentVehicle, error: fetchError } = await supabase
+    .from("vehicles")
+    .select("listing_status, sale_status")
+    .eq("id", id)
+    .single();
+
+  if (fetchError || !currentVehicle) return errorResponse("Vehicle not found");
+
+  const { data: images, error: imagesError } = await supabase
+    .from("vehicle_images")
+    .select("id, storage_path, public_storage_path")
+    .eq("vehicle_id", id);
+
+  if (imagesError) return errorResponse("Failed to fetch vehicle images");
+
   const updatePayload: any = {
     updated_by: actor.id,
     updated_at: new Date().toISOString(),
@@ -224,11 +251,107 @@ export async function changeVehicleStatusAction(
   if (Object.keys(updatePayload).length <= 2)
     return errorResponse("No status changes provided");
 
-  const { error } = await supabase
+  // 2. Handle Public Image Copying (Transitioning TO 'published')
+  if (
+    newListingStatus === "published" &&
+    currentVehicle.listing_status !== "published"
+  ) {
+    if (!images || images.length === 0) {
+      return errorResponse("Cannot publish a vehicle without images.");
+    }
+
+    for (const img of images) {
+      if (!img.public_storage_path) {
+        const publicPath = img.storage_path; // Keep the same path structure in the public bucket
+
+        // A. Download from private bucket
+        const { data: fileData, error: downloadError } = await supabase.storage
+          .from("private-vehicles")
+          .download(img.storage_path);
+
+        if (downloadError || !fileData) {
+          console.error(
+            "Failed to download image from private bucket:",
+            downloadError,
+          );
+          return errorResponse(
+            `Failed to publish: Could not access private image.`,
+          );
+        }
+
+        // B. Upload to public bucket
+        const { error: uploadError } = await supabase.storage
+          .from("public-vehicles")
+          .upload(publicPath, fileData, {
+            cacheControl: "3600",
+            upsert: true,
+          });
+
+        if (uploadError) {
+          console.error(
+            "Failed to upload image to public bucket:",
+            uploadError,
+          );
+          return errorResponse(
+            `Failed to publish: Could not upload image to public storage.`,
+          );
+        }
+
+        // C. Update the image record with the public path
+        await supabase
+          .from("vehicle_images")
+          .update({ public_storage_path: publicPath })
+          .eq("id", img.id);
+      }
+    }
+  }
+
+  // 3. Handle Public Image Cleanup (Transitioning AWAY FROM 'published')
+  const isUnpublishing =
+    currentVehicle.listing_status === "published" &&
+    newListingStatus !== "published";
+
+  if (isUnpublishing && images && images.length > 0) {
+    const publicImages = images.filter((img) => img.public_storage_path);
+
+    if (publicImages.length > 0) {
+      const pathsToDelete = publicImages.map((img) => img.public_storage_path!);
+
+      // Delete from public bucket
+      const { error: deleteError } = await supabase.storage
+        .from("public-vehicles")
+        .remove(pathsToDelete);
+
+      if (deleteError) {
+        console.error("Failed to delete public images:", deleteError);
+      }
+
+      // Nullify the public paths in the database
+      await supabase
+        .from("vehicle_images")
+        .update({ public_storage_path: null })
+        .in(
+          "id",
+          publicImages.map((img) => img.id),
+        );
+    }
+  }
+
+  // 4. Update Vehicle Status
+  const { error: updateError } = await supabase
     .from("vehicles")
     .update(updatePayload)
     .eq("id", id);
-  if (error) return errorResponse("Failed to update status");
+
+  if (updateError) return errorResponse("Failed to update vehicle status");
+
+  // 5. Record History and Audit
+  await supabase.from("vehicle_status_history").insert({
+    vehicle_id: id,
+    from_status: currentVehicle.listing_status,
+    to_status: newListingStatus || currentVehicle.listing_status,
+    changed_by: actor.id,
+  });
 
   await logAuditEvent(
     actor,
@@ -237,34 +360,7 @@ export async function changeVehicleStatusAction(
     id,
     `Changed ${changes.join(", ")}`,
   );
-  revalidatePath("/admin/vehicles");
-  return successResponse(null);
-}
 
-export async function deleteVehicleAction(
-  formData: FormData,
-): Promise<ServerActionResponse> {
-  let actor: AdminUser;
-  try {
-    actor = await requireAdminUser();
-  } catch {
-    return errorResponse("Unauthorized");
-  }
-
-  const id = formData.get("id") as string;
-  if (!id) return errorResponse("Vehicle ID is required");
-
-  const supabase = createAdminClient();
-  const { error } = await supabase.from("vehicles").delete().eq("id", id);
-  if (error) return errorResponse("Failed to delete vehicle");
-
-  await logAuditEvent(
-    actor,
-    "vehicle.deleted",
-    "vehicles",
-    id,
-    `Deleted vehicle record`,
-  );
   revalidatePath("/admin/vehicles");
   return successResponse(null);
 }

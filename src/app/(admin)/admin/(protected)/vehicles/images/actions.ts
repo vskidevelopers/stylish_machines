@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -47,7 +48,10 @@ export async function uploadVehicleImageAction(
       upsert: false,
     });
 
-  if (uploadError) return errorResponse("Failed to upload image to storage");
+  if (uploadError) {
+    console.error("Storage Upload Error:", uploadError);
+    return errorResponse(`Failed to upload image: ${uploadError.message}`);
+  }
 
   // 3. Insert database record
   const adminSupabase = createAdminClient();
@@ -196,4 +200,27 @@ export async function setCoverImageAction(
 
   revalidatePath("/admin/vehicles");
   return successResponse(null);
+}
+
+/**
+ * Fetches all images for a specific vehicle
+ */
+export async function getVehicleImagesAction(
+  vehicleId: string,
+): Promise<ServerActionResponse<any[]>> {
+  try {
+    await requireAdminUser();
+    const supabase = createAdminClient();
+
+    const { data, error } = await supabase
+      .from("vehicle_images")
+      .select("*")
+      .eq("vehicle_id", vehicleId)
+      .order("display_order", { ascending: true });
+
+    if (error) return errorResponse("Failed to fetch images");
+    return successResponse(data || []);
+  } catch {
+    return errorResponse("Unauthorized");
+  }
 }

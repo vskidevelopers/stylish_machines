@@ -2,7 +2,6 @@ import { requireAdminUser } from '@/lib/auth';
 import { listVehiclesAction } from './actions';
 import VehicleInventoryUI from '@/components/admin/vehicle/VehicleInventoryUI';
 
-// Opt out of static prerendering for this dynamic admin page
 export const instant = false;
 
 export default async function VehiclesPage() {
@@ -11,6 +10,7 @@ export default async function VehiclesPage() {
 
   // Fetch initial data
   const response = await listVehiclesAction();
+
   const vehicles = response.success && response.data ? response.data : [];
 
   return <VehicleInventoryUI initialVehicles={vehicles} />;
