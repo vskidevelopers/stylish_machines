@@ -4,7 +4,7 @@ import { getPublicVehicleBySlug } from "@/lib/public-vehicles";
 import VehicleGallery from "@/components/public/VehicleGallery";
 import VehicleEnquiryForm from "@/components/public/VehicleEnquiryForm";
 
-
+export const instant = false;
 interface VehicleDetailPageProps {
     params: Promise<{
         slug: string;

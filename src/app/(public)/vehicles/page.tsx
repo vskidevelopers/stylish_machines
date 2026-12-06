@@ -2,7 +2,7 @@ import { getPublicVehicles, getDistinctMakes, PublicVehicleFilters } from "@/lib
 import VehicleCard from "@/components/public/VehicleCard";
 import Link from "next/link";
 
-
+export const instant = false;
 interface VehiclesPageProps {
     searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }
