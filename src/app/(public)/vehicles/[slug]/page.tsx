@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublicVehicleBySlug } from "@/lib/public-vehicles";
 import VehicleGallery from "@/components/public/VehicleGallery";
+import VehicleEnquiryForm from "@/components/public/VehicleEnquiryForm";
+
 
 interface VehicleDetailPageProps {
     params: Promise<{
@@ -194,21 +196,22 @@ export default async function VehicleDetailPage({
                             <p className="mt-1">{availability.description}</p>
                         </div>
 
-                        <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-                            <h2 className="font-semibold text-gray-900">
-                                Interested in this vehicle?
-                            </h2>
-                            <p className="mt-2 text-sm text-gray-600">
-                                Online enquiries will be available in the next milestone.
-                            </p>
-                            <button
-                                type="button"
-                                disabled
-                                className="mt-4 w-full rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-600 cursor-not-allowed"
-                            >
-                                Enquiry form coming soon
-                            </button>
-                        </div>
+                        {/* Only show enquiry form if vehicle is available */}
+                        {vehicle.sale_status === "available" ? (
+                            <VehicleEnquiryForm
+                                vehicleId={vehicle.id}
+                                vehicleTitle={vehicle.title}
+                                listingCode={vehicle.listing_code}
+                            />
+                        ) : (
+                            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
+                                <p className="text-sm text-gray-600">
+                                    This vehicle is currently {vehicle.sale_status}.
+                                    {vehicle.sale_status === "sold" && " It is no longer available for purchase."}
+                                    {vehicle.sale_status === "reserved" && " Please contact us for more information."}
+                                </p>
+                            </div>
+                        )}
                     </div>
                 </aside>
             </div>
