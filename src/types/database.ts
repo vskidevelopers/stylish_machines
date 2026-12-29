@@ -973,7 +973,7 @@ export type Database = {
         Row: {
           assigned_to: string | null
           body_type: Database["public"]["Enums"]["vehicle_body_type"] | null
-          budget_max: number
+          budget_max: number | null
           budget_min: number | null
           closed_at: string | null
           created_at: string
@@ -986,7 +986,11 @@ export type Database = {
           internal_notes: string | null
           max_year: number | null
           min_year: number | null
+          next_follow_up_at: string | null
           preferred_colour: string | null
+          preferred_condition:
+            | Database["public"]["Enums"]["vehicle_condition"]
+            | null
           preferred_make: string
           preferred_model: string | null
           preferred_trim: string | null
@@ -1002,7 +1006,7 @@ export type Database = {
         Insert: {
           assigned_to?: string | null
           body_type?: Database["public"]["Enums"]["vehicle_body_type"] | null
-          budget_max: number
+          budget_max?: number | null
           budget_min?: number | null
           closed_at?: string | null
           created_at?: string
@@ -1015,7 +1019,11 @@ export type Database = {
           internal_notes?: string | null
           max_year?: number | null
           min_year?: number | null
+          next_follow_up_at?: string | null
           preferred_colour?: string | null
+          preferred_condition?:
+            | Database["public"]["Enums"]["vehicle_condition"]
+            | null
           preferred_make: string
           preferred_model?: string | null
           preferred_trim?: string | null
@@ -1043,7 +1051,11 @@ export type Database = {
           internal_notes?: string | null
           max_year?: number | null
           min_year?: number | null
+          next_follow_up_at?: string | null
           preferred_colour?: string | null
+          preferred_condition?:
+            | Database["public"]["Enums"]["vehicle_condition"]
+            | null
           preferred_make?: string
           preferred_model?: string | null
           preferred_trim?: string | null
@@ -3130,6 +3142,30 @@ export type Database = {
         Args: { p_staff_id: string; p_submission_id: string }
         Returns: Json
       }
+      create_import_request: {
+        Args: {
+          p_full_name: string
+          p_phone: string
+          p_whatsapp?: string | null
+          p_email?: string | null
+          p_location?: string | null
+          p_make?: string | null
+          p_model?: string | null
+          p_min_year?: number | null
+          p_max_year?: number | null
+          p_body_type?: string | null
+          p_transmission?: string | null
+          p_fuel_type?: string | null
+          p_condition?: string | null
+          p_budget_min?: number | null
+          p_budget_max?: number | null
+          p_currency?: string
+          p_requirements?: string | null
+          p_idempotency_key?: string | null
+          p_ip_fingerprint?: string | null
+        }
+        Returns: Json
+      }
       create_owner_submission: {
         Args: {
           p_asking_price: number
@@ -3271,10 +3307,12 @@ export type Database = {
       import_request_status:
         | "new"
         | "reviewing"
+        | "contacted"
         | "sourcing"
         | "options_provided"
         | "quotation_provided"
         | "awaiting_customer"
+        | "confirmed"
         | "in_progress"
         | "completed"
         | "cancelled"
@@ -3548,10 +3586,12 @@ export const Constants = {
       import_request_status: [
         "new",
         "reviewing",
+        "contacted",
         "sourcing",
         "options_provided",
         "quotation_provided",
         "awaiting_customer",
+        "confirmed",
         "in_progress",
         "completed",
         "cancelled",

@@ -30,6 +30,13 @@ export default function PublicHeader() {
                         </Link>
 
                         <Link
+                            href="/import-vehicle"
+                            className="text-gray-700 hover:text-indigo-600 font-medium transition-colors"
+                        >
+                            Import a Vehicle
+                        </Link>
+
+                        <Link
                             href="/admin/login"
                             className="text-sm text-gray-600 hover:text-gray-900"
                         >
