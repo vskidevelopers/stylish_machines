@@ -31,7 +31,7 @@ export async function listVehiclesAction(): Promise<
 > {
   try {
     await requireAdminUser();
-    const supabase = await createClient();
+    const supabase = await createAdminClient();
 
     const { data, error } = await supabase
       .from("vehicles")
@@ -271,12 +271,15 @@ export async function changeVehicleStatusAction(
 
         if (downloadError || !fileData) {
           console.error(
-            "Failed to download image from private bucket:",
-            downloadError,
+            "Failed to download image from private bucket (skipping orphan record):",
+            img.storage_path,
+            downloadError?.message,
           );
-          return errorResponse(
-            `Failed to publish: Could not access private image.`,
-          );
+
+          // Clean up the orphan database record so it doesn't block future publishes
+          await supabase.from("vehicle_images").delete().eq("id", img.id);
+
+          continue; // Skip to the next image instead of failing the whole publish
         }
 
         // B. Upload to public bucket

@@ -23,6 +23,13 @@ export default function PublicHeader() {
                         </Link>
 
                         <Link
+                            href="/sell-your-car"
+                            className="text-gray-700 hover:text-indigo-600 font-medium transition-colors"
+                        >
+                            Sell Your Car
+                        </Link>
+
+                        <Link
                             href="/admin/login"
                             className="text-sm text-gray-600 hover:text-gray-900"
                         >

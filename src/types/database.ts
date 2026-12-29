@@ -1422,6 +1422,41 @@ export type Database = {
           },
         ]
       }
+      submission_correction_tokens: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          submission_id: string
+          token: string
+          used_at: string | null
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          submission_id: string
+          token: string
+          used_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          submission_id?: string
+          token?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "submission_correction_tokens_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "owner_listing_submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sales_enquiries: {
         Row: {
           assigned_to: string | null
@@ -3083,6 +3118,44 @@ export type Database = {
       }
     }
     Functions: {
+      check_enquiry_rate_limit: {
+        Args: {
+          p_ip_fingerprint: string
+          p_max_attempts: number
+          p_window_minutes: number
+        }
+        Returns: boolean
+      }
+      convert_submission_to_vehicle: {
+        Args: { p_staff_id: string; p_submission_id: string }
+        Returns: Json
+      }
+      create_owner_submission: {
+        Args: {
+          p_asking_price: number
+          p_body_type: string
+          p_condition: string
+          p_description: string
+          p_email: string | null
+          p_engine_cc: number | null
+          p_exterior_colour: string | null
+          p_full_name: string
+          p_fuel_type: string
+          p_idempotency_key: string
+          p_ip_fingerprint: string
+          p_location: string | null
+          p_make: string
+          p_mileage: number
+          p_model: string
+          p_phone: string
+          p_registration_number: string | null
+          p_transmission: string
+          p_trim: string | null
+          p_vin: string | null
+          p_year: number
+        }
+        Returns: Json
+      }
       get_current_admin_role: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["admin_role"]
@@ -3106,6 +3179,14 @@ export type Database = {
           submission_id: string
           vin: string
         }[]
+      }
+      validate_correction_token: {
+        Args: { p_token: string }
+        Returns: Json
+      }
+      mark_correction_token_used: {
+        Args: { p_token: string }
+        Returns: undefined
       }
     }
     Enums: {
